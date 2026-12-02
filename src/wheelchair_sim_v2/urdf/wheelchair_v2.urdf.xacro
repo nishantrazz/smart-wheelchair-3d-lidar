@@ -1,0 +1,322 @@
+<?xml version="1.0"?>
+<robot name="wheelchair_v2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="wheel_radius" value="0.15"/>
+  <xacro:property name="wheel_width" value="0.05"/>
+  <xacro:property name="wheel_y" value="0.30"/>
+
+  <!-- base_footprint = centre of the drive axle on the ground (the chair pivots here) -->
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/><child link="base_link"/>
+    <origin xyz="0.20 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== Chassis, seat, backrest ===================== -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0"/>
+      <mass value="25.0"/>
+      <inertia ixx="1.0" ixy="0" ixz="0" iyy="1.5" iyz="0" izz="1.5"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.20"/>
+      <geometry><box size="0.65 0.50 0.10"/></geometry>
+      <material name="chassis_grey"><color rgba="0.25 0.28 0.32 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.20"/>
+      <geometry><box size="0.65 0.50 0.10"/></geometry>
+    </collision>
+  </link>
+
+  <link name="seat_link">
+    <inertial>
+      <mass value="2.0"/>
+      <inertia ixx="0.05" ixy="0" ixz="0" iyy="0.05" iyz="0" izz="0.05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.48"/>
+      <geometry><box size="0.45 0.44 0.06"/></geometry>
+      <material name="seat_black"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.48"/>
+      <geometry><box size="0.45 0.44 0.06"/></geometry>
+    </collision>
+  </link>
+  <joint name="seat_joint" type="fixed">
+    <parent link="base_link"/><child link="seat_link"/>
+  </joint>
+
+  <link name="backrest_link">
+    <inertial>
+      <mass value="1.0"/>
+      <inertia ixx="0.03" ixy="0" ixz="0" iyy="0.03" iyz="0" izz="0.03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.68"/>
+      <geometry><box size="0.06 0.44 0.40"/></geometry>
+      <material name="backrest_black"><color rgba="0.08 0.08 0.09 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0.68"/>
+      <geometry><box size="0.06 0.44 0.40"/></geometry>
+    </collision>
+  </link>
+  <joint name="backrest_joint" type="fixed">
+    <parent link="base_link"/><child link="backrest_link"/>
+    <origin xyz="-0.27 0 0"/>
+  </joint>
+
+  <!-- ===================== Drive wheels ===================== -->
+  <xacro:macro name="drive_wheel" params="name y">
+    <link name="${name}">
+      <inertial>
+        <mass value="2.0"/>
+        <inertia ixx="0.012" ixy="0" ixz="0" iyy="0.022" iyz="0" izz="0.012"/>
+      </inertial>
+      <visual>
+        <origin rpy="1.5707963 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="rubber"><color rgba="0.04 0.04 0.04 1"/></material>
+      </visual>
+      <collision>
+        <origin rpy="1.5707963 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+    </link>
+    <gazebo reference="${name}">
+      <mu1>1.0</mu1><mu2>1.0</mu2><kp>500000.0</kp><kd>10.0</kd>
+    </gazebo>
+    <joint name="${name}_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}"/>
+      <origin xyz="-0.20 ${y} ${wheel_radius}"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.5" friction="0.05"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:drive_wheel name="left_wheel" y="${wheel_y}"/>
+  <xacro:drive_wheel name="right_wheel" y="${-wheel_y}"/>
+
+  <!-- ===================== Front casters (frictionless spheres) ===================== -->
+  <xacro:macro name="caster" params="name x y">
+    <link name="${name}">
+      <inertial>
+        <mass value="0.5"/>
+        <inertia ixx="0.003" ixy="0" ixz="0" iyy="0.003" iyz="0" izz="0.003"/>
+      </inertial>
+      <visual>
+        <origin rpy="1.5707963 0 0"/>
+        <geometry><cylinder radius="0.07" length="0.04"/></geometry>
+        <material name="caster_grey"><color rgba="0.3 0.3 0.3 1"/></material>
+      </visual>
+      <collision><geometry><sphere radius="0.07"/></geometry></collision>
+    </link>
+    <gazebo reference="${name}">
+      <mu1>0.0</mu1><mu2>0.0</mu2><kp>500000.0</kp><kd>10.0</kd>
+    </gazebo>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/><child link="${name}"/>
+      <origin xyz="${x} ${y} 0.07"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:caster name="front_left_caster" x="0.25" y="0.20"/>
+  <xacro:caster name="front_right_caster" x="0.25" y="-0.20"/>
+
+  <!-- ===================== NEW v2: 3D LiDAR on a rear mast =====================
+       Mounted above the backrest so the body never blocks its rays.
+       Position: 0.27 m behind base_link, 1.15 m above ground (= 0.07 m behind the axle). -->
+  <link name="lidar_mast">
+    <inertial>
+      <mass value="0.2"/>
+      <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.0001"/>
+    </inertial>
+    <visual>
+      <geometry><cylinder radius="0.02" length="0.27"/></geometry>
+      <material name="mast_grey"><color rgba="0.5 0.5 0.5 1"/></material>
+    </visual>
+  </link>
+  <joint name="lidar_mast_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_mast"/>
+    <origin xyz="-0.27 0 1.015"/>
+  </joint>
+
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="0.05" length="0.08"/></geometry>
+      <material name="lidar_black"><color rgba="0.05 0.05 0.05 1"/></material>
+    </visual>
+    <inertial>
+      <mass value="0.3"/>
+      <inertia ixx="0.0002" ixy="0" ixz="0" iyy="0.0002" iyz="0" izz="0.0002"/>
+    </inertial>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/><child link="lidar_link"/>
+    <origin xyz="-0.27 0 1.15" rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="lidar_link">
+    <sensor name="lidar_3d" type="ray">
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <update_rate>10</update_rate>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159265</min_angle>
+            <max_angle>3.14159265</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>16</samples>
+            <resolution>1</resolution>
+            <min_angle>-0.436332</min_angle>
+            <max_angle>0.174533</max_angle>
+          </vertical>
+        </scan>
+        <range><min>0.30</min><max>12.0</max><resolution>0.01</resolution></range>
+        <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+      </ray>
+      <plugin name="lidar_3d_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <remapping>~/out:=/lidar/points</remapping>
+        </ros>
+        <output_type>sensor_msgs/PointCloud2</output_type>
+        <frame_name>lidar_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== NEW v2: Depth camera at the front ===================== -->
+  <link name="camera_link">
+    <visual>
+      <geometry><box size="0.04 0.12 0.04"/></geometry>
+      <material name="cam_dark"><color rgba="0.1 0.1 0.15 1"/></material>
+    </visual>
+    <inertial>
+      <mass value="0.1"/>
+      <inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/>
+    </inertial>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/><child link="camera_link"/>
+    <!-- 0.40 m high, tilted 0.35 rad (20 deg) down to see the floor ahead -->
+    <origin xyz="0.30 0 0.40" rpy="0 0.35 0"/>
+  </joint>
+
+  <!-- optical frame (z forward, x right, y down) used by the depth point cloud -->
+  <link name="camera_optical_frame"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/><child link="camera_optical_frame"/>
+    <origin xyz="0 0 0" rpy="-1.5707963 0 -1.5707963"/>
+  </joint>
+
+  <gazebo reference="camera_link">
+    <sensor name="depth_camera" type="depth">
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <update_rate>15</update_rate>
+      <camera>
+        <horizontal_fov>1.4</horizontal_fov>
+        <image><width>160</width><height>120</height><format>R8G8B8</format></image>
+        <clip><near>0.15</near><far>5.0</far></clip>
+      </camera>
+      <plugin name="depth_camera_plugin" filename="libgazebo_ros_camera.so">
+        <ros><namespace>/</namespace></ros>
+        <camera_name>camera</camera_name>
+        <frame_name>camera_optical_frame</frame_name>
+        <min_depth>0.15</min_depth>
+        <max_depth>5.0</max_depth>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== NEW v2: IMU ===================== -->
+  <link name="imu_link">
+    <inertial>
+      <mass value="0.05"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/>
+    </inertial>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/><child link="imu_link"/>
+    <origin xyz="0 0 0.30" rpy="0 0 0"/>
+  </joint>
+
+  <gazebo reference="imu_link">
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>false</visualize>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.002</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.002</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.002</stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>0.02</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>0.02</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>0.02</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+      <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+        <ros><remapping>~/out:=/imu/data</remapping></ros>
+        <frame_name>imu_link</frame_name>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== Drive plugin =====================
+       v2: wheel odometry goes to /wheel/odom and does NOT publish TF.
+       The EKF fuses it with the IMU and publishes /odom + odom->base_footprint. -->
+
+  <gazebo>
+    <plugin name="wheelchair_diff_drive"
+            filename="libgazebo_ros_diff_drive.so">
+
+      <ros>
+        <namespace>/</namespace>
+        <remapping>cmd_vel:=cmd_vel_safe</remapping>
+        <remapping>odom:=wheel/odom</remapping>
+      </ros>
+
+      <update_rate>50</update_rate>
+
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+
+      <wheel_separation>0.60</wheel_separation>
+      <wheel_diameter>0.30</wheel_diameter>
+
+      <max_wheel_torque>40</max_wheel_torque>
+      <max_wheel_acceleration>2.0</max_wheel_acceleration>
+
+      <odometry_frame>odom</odometry_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>false</publish_odom_tf>
+      <publish_wheel_tf>false</publish_wheel_tf>
+
+    </plugin>
+  </gazebo>
+
+
+  <gazebo>
+    <plugin name="wheelchair_joint_state_publisher" filename="libgazebo_ros_joint_state_publisher.so">
+      <ros><namespace>/</namespace></ros>
+      <update_rate>30</update_rate>
+      <joint_name>left_wheel_joint</joint_name>
+      <joint_name>right_wheel_joint</joint_name>
+    </plugin>
+  </gazebo>
+
+</robot>
